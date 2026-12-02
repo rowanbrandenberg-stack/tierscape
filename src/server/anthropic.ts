@@ -67,7 +67,7 @@ export async function claudeStructured<S extends z.ZodType>(o: { system: string;
   }
 }
 
-/** The older free form JSON calls (plant sizes, photo placement, utility clues). */
+/** The older free form JSON calls (plant sizes, photo placement). */
 export async function claudeJson<T>(content: Block[], maxTokens = 1200): Promise<T> {
   // Callers go through aiGate (src/server/aiQuota.ts): signed in company, plan or trial, daily cap.
   const c = sdk();

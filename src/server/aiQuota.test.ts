@@ -82,8 +82,6 @@ const json = (body: unknown) => new Request("http://x/api", { method: "POST", bo
 const ROUTES = {
   "plants/estimate": { mod: () => import("@/app/api/plants/estimate/route"), req: () => json({ location: "Flagstaff, AZ", plants: [{ name: "Ponderosa pine", kind: "tree" }] }), reply: [] },
   "photos/locate": { mod: () => import("@/app/api/photos/locate/route"), req: () => form({ plan: png(), photo: png() }), reply: { x: 0.5, y: 0.5, heading: 0, confidence: "low", reason: "test" } },
-  "utilities/detect": { mod: () => import("@/app/api/utilities/detect/route"), req: () => form({ plan: png() }), reply: { clues: [], routes: [] } },
-  "utilities/trace": { mod: () => import("@/app/api/utilities/trace/route"), req: () => form({ plan: png(), photo: png() }), reply: { marks: [] } },
 } as const;
 
 const aiRows = () => state.store.usage(CO, aiWindow(Date.now()));
@@ -199,7 +197,7 @@ describe("every AI route is gated", () => {
   it("routes that reach Claude or the image model go through the company gate", () => {
     const routes = files.filter((f) => /[\\/]app[\\/]api[\\/].*route\.ts$/.test(f));
     const spending = routes.filter((f) => /@\/server\/(anthropic|render|drafting)"/.test(read(f)));
-    expect(spending.length).toBeGreaterThanOrEqual(8);
+    expect(spending.length).toBeGreaterThanOrEqual(6);
     for (const f of spending) expect(read(f), relative(SRC, f)).toMatch(/aiGate\(\)|companyAccess\(\)/);
     // The Claude routes use the gate that also counts calls.
     for (const f of spending.filter((f) => /@\/server\/anthropic"/.test(read(f)))) expect(read(f), relative(SRC, f)).toMatch(/aiGate\(\)/);

@@ -1,11 +1,9 @@
 "use client";
 import { useState } from "react";
 import { api, ApiError } from "@/client/api";
-import { ManualCancelled } from "@/client/manualAi";
 import { useEditor } from "@/client/editor";
 import { useSettings } from "@/client/settingsStore";
-import { useFeatures } from "@/client/useFeatures";
-import { findLikelyUtilities, traceMarksFromPhoto } from "@/client/utilities";
+import { findLikelyUtilities } from "@/client/utilities";
 import { PRIVATE_LINES, UTILITIES } from "@/lib/catalog";
 import { perimeter } from "@/lib/geometry";
 import { buildLocateRequest, rulesFor, ticketDates } from "@/lib/locate";
@@ -36,41 +34,16 @@ export function LocatePanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [start, setStart] = useState("");
-  const features = useFeatures();
   const [finding, setFinding] = useState(false);
   const [findMsg, setFindMsg] = useState<string | null>(null);
-  const [tracing, setTracing] = useState(false);
-  const [traceMsg, setTraceMsg] = useState<string | null>(null);
   const likely = job.likely ?? [];
-  const photo = job.photos.find((p) => p.id === job.activePhotoId) ?? null;
-  const claudeOk = !!features?.claude.ok;
 
   async function find() {
     setFinding(true);
     setFindMsg(null);
-    const r = await findLikelyUtilities({ aerial: claudeOk });
+    const r = await findLikelyUtilities();
     setFinding(false);
-    setFindMsg(
-      (r.found ? `Found ${r.found} likely ${r.found === 1 ? "utility" : "utilities"}.` : "Nothing obvious turned up. That does not mean the yard is clear.") +
-        (r.errors.length ? ` ${r.errors.join(" ")}` : "") +
-        (!claudeOk ? " Reading clues off the aerial needs AI assist." : ""),
-    );
-  }
-
-  async function trace() {
-    if (!photo?.dataUrl) return;
-    setTracing(true);
-    setTraceMsg(null);
-    try {
-      const blob = await (await fetch(photo.dataUrl)).blob();
-      const r = await traceMarksFromPhoto(blob, photo.camera);
-      setTraceMsg(r.added ? `Traced ${r.added} marked ${r.added === 1 ? "line" : "lines"}. Check them against the paint and drag points to fix. ${r.note}` : r.note || "No locator marks found in this photo.");
-    } catch (e) {
-      if (e instanceof ManualCancelled) return;
-      setTraceMsg(e instanceof ApiError ? e.message : "Could not trace this photo.");
-    } finally {
-      setTracing(false);
-    }
+    setFindMsg((r.found ? `Found ${r.found} likely ${r.found === 1 ? "utility" : "utilities"}.` : "Nothing obvious turned up. That does not mean the yard is clear.") + (r.errors.length ? ` ${r.errors.join(" ")}` : ""));
   }
 
   const setPrivate = (k: (typeof PRIVATE_LINES)[number]["key"], v: PrivateLineAnswer) => ed.commit((j) => void (j.privateLines = { ...(j.privateLines ?? {}), [k]: v }));
@@ -104,9 +77,9 @@ export function LocatePanel() {
     <Panel title="Utilities and 811" id="locate-h">
       <div className={s.callout}>
         <strong>Likely utilities</strong>
-        <span>A head start from public maps and the aerial, so you know what to expect when the paint goes down. These are guesses. Nothing here is located until 811 marks it.</span>
+        <span>A head start from public utility maps, so you know what to expect when the paint goes down. These are guesses. Nothing here is located until 811 marks it.</span>
         <div className="row">
-          <button className="btn sm" onClick={find} disabled={finding || (!job.site.origin && !claudeOk)}>{finding ? "Looking" : likely.length ? "Look again" : "Find likely utilities"}</button>
+          <button className="btn sm" onClick={find} disabled={finding || !job.site.origin}>{finding ? "Looking" : likely.length ? "Look again" : "Find likely utilities"}</button>
           {likely.length > 0 && <button className="link" onClick={() => ed.commit((j) => void (j.likely = []))}>Clear</button>}
         </div>
         {findMsg && <span className="small muted" role="status">{findMsg}</span>}
@@ -173,13 +146,6 @@ export function LocatePanel() {
         </div>
       )}
       <p className="small muted">Each mark shows a 2 ft hand dig band on both sides. Areas and plants inside it get flagged.</p>
-      <div className="row">
-        <button className="btn sm quiet" onClick={trace} disabled={tracing || !photo?.dataUrl || !claudeOk} title={!claudeOk ? "Needs AI assist" : !photo ? "Add a site photo of the paint first" : undefined}>
-          {tracing ? "Tracing" : "Trace paint from a photo"}
-        </button>
-        <span className="small muted">{!photo ? "Add a photo of the paint and flags under Site photos." : photo.camera ? `Uses ${photo.name}.` : `Uses ${photo.name}. Place it on the plan first for a better trace.`}</span>
-      </div>
-      {traceMsg && <p className="small muted" role="status">{traceMsg}</p>}
 
       <div className="stack" style={{ "--gap": "10px" } as React.CSSProperties}>
         <div className={s.line}>

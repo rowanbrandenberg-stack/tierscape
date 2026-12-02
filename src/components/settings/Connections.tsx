@@ -8,7 +8,7 @@ const ROWS = [
   {
     key: "claude",
     name: "AI drafting",
-    on: "Drafts three options from a yard photo, sizes plants for the location, places site photos, finds likely utilities and traces locator paint.",
+    on: "Drafts three options from a yard photo, sizes plants for the location, and places site photos.",
     manual: "Manual test only. No AI service is connected: TierScape gives you the prompt and files, you run them in your own Claude account and paste the answer back. Drafting from a photo needs the API key and is off until it is set.",
   },
   {

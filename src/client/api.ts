@@ -1,7 +1,7 @@
 "use client";
 import type { Site, UtilityType } from "@/lib/types";
 import type { LocateRequest } from "@/lib/locate";
-import { DETECT_PROMPT, estimatePrompt, LOCATE_PROMPT, normDetect, normEstimates, normLocate, normTrace, parseJsonReply, TRACE_PROMPT } from "@/lib/prompts";
+import { estimatePrompt, LOCATE_PROMPT, normEstimates, normLocate, parseJsonReply } from "@/lib/prompts";
 import { askManually } from "./manualAi";
 
 /** `manual` means no API key yet: the feature runs through the contractor's own Claude or ChatGPT. */
@@ -74,20 +74,6 @@ export const api = {
     call<{ parcel: { apn: string | null; address: string | null; ring: { lat: number; lon: number }[]; source: string } }>("/api/parcels/at", post(p)),
   publicUtilities: (p: { lat: number; lon: number; radiusM?: number }) =>
     call<{ features: { type: UtilityType; label: string; pts: { lat: number; lon: number }[]; overhead: boolean }[]; credit: string }>("/api/utilities/public", post(p)),
-  detectUtilities: async (plan: Blob) => {
-    if (await manualClaude()) return viaClaude("Find utility clues on the aerial", DETECT_PROMPT, [{ name: "tierscape-aerial.png", blob: plan }], normDetect, () => true);
-    const fd = new FormData();
-    fd.set("plan", new File([plan], "plan.png", { type: "image/png" }));
-    return call<{ clues: { type: UtilityType; xPct: number; yPct: number; label: string }[]; routes: { type: UtilityType; pts: [number, number][]; label: string }[] }>("/api/utilities/detect", { method: "POST", body: fd });
-  },
-  traceMarks: async (plan: Blob, photo: Blob) => {
-    if (await manualClaude())
-      return viaClaude("Trace locator paint", TRACE_PROMPT, [{ name: "1-tierscape-plan.png", blob: plan }, { name: `2-paint-photo.${ext(photo)}`, blob: photo }], normTrace, () => true);
-    const fd = new FormData();
-    fd.set("plan", new File([plan], "plan.png", { type: "image/png" }));
-    fd.set("photo", new File([photo], "photo", { type: photo.type || "image/jpeg" }));
-    return call<{ marks: { type: UtilityType; pts: [number, number][]; confidence: string }[]; note: string }>("/api/utilities/trace", { method: "POST", body: fd });
-  },
   estimate: async (location: string, plants: { name: string; kind: string }[]) => {
     if (await manualClaude()) return { estimates: await viaClaude("Estimate plant growth", estimatePrompt(location, plants), [], normEstimates, (x) => x.length > 0) };
     return call<{ estimates: { name: string; height_ft: number; spread_ft: number; note: string }[] }>("/api/plants/estimate", post({ location, plants }));
