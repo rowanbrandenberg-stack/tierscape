@@ -1,0 +1,150 @@
+.page {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: clamp(28px, 6vw, 72px) var(--gutter) 96px;
+  display: flex;
+  justify-content: center;
+}
+
+.card {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.card p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.title {
+  font: 300 clamp(30px, 6vw, 40px) / 1.1 var(--serif);
+  letter-spacing: -0.015em;
+  margin: 0 0 4px;
+}
+
+.providers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.google,
+.apple {
+  width: 100%;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 8px;
+  font: 500 16px/1 var(--sans);
+  cursor: pointer;
+}
+
+.google:disabled,
+.apple:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Google: white, gray border, dark gray text. */
+.google {
+  background: #fff;
+  color: #1f1f1f;
+  border: 1px solid #747775;
+}
+
+/* Apple: black, white logo and text. */
+.apple {
+  background: #000;
+  color: #fff;
+  border: 1px solid #000;
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule-strong);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pw {
+  position: relative;
+  display: block;
+}
+
+.pw input {
+  width: 100%;
+  padding-right: 52px;
+}
+
+.eye {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.forgot {
+  align-self: flex-end;
+  margin-top: -6px;
+}
+
+.submit {
+  width: 100%;
+  min-height: 48px;
+  justify-content: center;
+}
+
+.warn,
+.ok {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.warn {
+  background: var(--signal-wash);
+  color: var(--signal);
+}
+
+.ok {
+  background: #e9f1ec;
+  color: var(--ok);
+}
+
+.switch {
+  font-size: 15px;
+}

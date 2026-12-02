@@ -322,7 +322,7 @@ function SetupState({ status, error, jobId, onActivated }: { status: AiStatus | 
     return (
       <div className={s.setup} role="note">
         <strong>Sign in to draft the three options</strong>
-        <span className="small">Your photo and notes stay on this job. Open the sign in email on this same phone and browser, or type the code from it, and the draft starts when you are back.</span>
+        <span className="small">Your photo and notes stay on this job. Sign in or create an account, and the draft starts when you are back.</span>
         <Link className="btn sm solid" href={signInToResume(jobId)} onClick={() => setResume(jobId)}>Sign in to draft</Link>
       </div>
     );

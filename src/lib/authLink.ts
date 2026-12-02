@@ -8,7 +8,7 @@ export function safeNext(next: string | null | undefined): string {
   return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/account";
 }
 
-export type SignInFailure = "other_browser" | "expired" | "link";
+export type SignInFailure = "other_browser" | "expired" | "link" | "oauth";
 
 /** Turn Supabase's error code into the reason a contractor can act on. */
 export function signInFailure(code: string): SignInFailure {
@@ -20,7 +20,8 @@ export function signInFailure(code: string): SignInFailure {
 
 export const SIGN_IN_FAILURE_TEXT: Record<SignInFailure, string> = {
   other_browser:
-    "That link opened in a different browser from the one you asked for it in, often a mail app's own browser. Enter the code from the email below instead, or send a new link and open it in this browser.",
-  expired: "That sign in link has expired or was already used. Send a new one.",
-  link: "That sign in link did not work. Send a new one, or enter the code from the email.",
+    "That link opened in a different browser from the one you started in, often a mail app's own browser. Sign in here with your email and password instead.",
+  expired: "That link has expired or was already used. Sign in with your email and password, or ask for a new link.",
+  link: "That link did not work. Sign in with your email and password, or ask for a new link.",
+  oauth: "Signing in with Google or Apple did not finish. Try again, or use your email and password.",
 };

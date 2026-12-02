@@ -9,6 +9,7 @@ import "./globals.css";
 import { AppHeader } from "@/components/shell/AppHeader";
 import { ManualAiDialog } from "@/components/shell/ManualAiDialog";
 import { CloudSync } from "@/client/CloudSync";
+import { CompanyName } from "@/components/account/CompanyName";
 
 export const metadata: Metadata = {
   title: { default: "Tierscape", template: "%s · Tierscape" },
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <AppHeader />
+        <CompanyName />
         {children}
         <ManualAiDialog />
         <CloudSync />

@@ -18,7 +18,10 @@ export async function GET(req: Request) {
   const jar = req.headers.get("cookie") ?? "";
   const cookieNext = decodeURIComponent(jar.match(new RegExp(`(?:^|; )${NEXT_COOKIE}=([^;]*)`))?.[1] ?? "");
   const dest = safeNext(u.searchParams.get("next") ?? cookieNext);
+  // Google and Apple come back here too; their failures (often a cancelled consent screen) read differently from an email link's.
+  const oauth = u.searchParams.get("via") === "oauth";
   const fail = (reason: ReturnType<typeof signInFailure>, detail: string) => {
+    if (oauth) reason = "oauth";
     console.warn("[tierscape] sign in link failed", { reason, detail: detail.slice(0, 160) });
     const r = NextResponse.redirect(new URL(`/signin?error=${reason}&next=${encodeURIComponent(dest)}`, u.origin));
     return r;
