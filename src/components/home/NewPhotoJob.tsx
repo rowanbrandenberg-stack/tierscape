@@ -1,11 +1,13 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/client/api";
+import { useAccount } from "@/client/account";
 import { useJobs } from "@/client/jobsStore";
-import { putPhoto } from "@/client/photoStore";
-import { downscale } from "@/client/proposalApi";
-import { photoJob } from "@/lib/jobs";
+import { startPhotoJob, StartError } from "@/client/photoStart";
+import { savePhoto } from "@/client/photoStore";
+import { downscale, proposalApi } from "@/client/proposalApi";
+import type { Job } from "@/lib/types";
 import s from "./home.module.css";
 
 /** Photo first: the client's yard photo and what they asked for. Tierscape drafts the three options. */
@@ -19,6 +21,11 @@ export function NewPhotoJob() {
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const me = useAccount((x) => x.me);
+  // The job made by the first tap. A retry reuses it, so retrying never makes a second job.
+  const made = useRef<Job | null>(null);
+  // State updates are not synchronous, so a fast double tap would pass a `busy` check twice.
+  const starting = useRef(false);
 
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
 
@@ -29,6 +36,7 @@ export function NewPhotoJob() {
     if (f.size > 40 * 1024 * 1024) return setError("That file is over 40 MB. Pick a smaller photo.");
     try {
       const b = await downscale(f);
+      made.current = null;
       setFile(b);
       setPreview(URL.createObjectURL(b));
     } catch (e) {
@@ -38,16 +46,23 @@ export function NewPhotoJob() {
 
   async function start(e: React.FormEvent) {
     e.preventDefault();
-    if (!file || !request.trim()) return;
+    if (!file || !request.trim() || starting.current) return;
+    starting.current = true;
     setBusy(true);
+    setError(null);
     try {
-      const job = photoJob(request, address, notes);
-      await putPhoto(`concept:${job.id}`, file);
-      save(job);
-      router.push(`/jobs/${job.id}`);
-    } catch {
-      setError("The photo could not be saved on this device. Try again.");
+      const r = await startPhotoJob(
+        { request, notes, address, photo: file },
+        { savePhoto, saveJob: save, canUpload: !!me?.signedIn && !!me.company, upload: proposalApi.uploadPhoto },
+        made.current,
+      );
+      made.current = r.job;
+      router.push(`/jobs/${r.job.id}`);
+    } catch (err) {
+      // The photo and the words stay on screen so nothing has to be entered again.
+      setError(err instanceof StartError ? err.message : "Something went wrong starting the job. Your photo and notes are still here; try again.");
       setBusy(false);
+      starting.current = false;
     }
   }
 

@@ -14,17 +14,55 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 }
 const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-/** Phone photos are large. Send at most 2048 px on the long side as JPEG, which also turns HEIC into something every model reads. */
+const isHeic = (f: Blob) => /hei[cf]/i.test(f.type) || ("name" in f && /\.(heic|heif)$/i.test(String((f as File).name)));
+
+/** Decode with createImageBitmap, or an <img> element where that cannot read the file (older Safari, some in-app browsers). */
+async function decode(file: Blob): Promise<{ src: CanvasImageSource; w: number; h: number; done: () => void } | null> {
+  if (typeof createImageBitmap === "function") {
+    const bmp = await createImageBitmap(file).catch(() => null);
+    if (bmp && bmp.width && bmp.height) return { src: bmp, w: bmp.width, h: bmp.height, done: () => bmp.close() };
+  }
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.decoding = "async";
+  const ok = await new Promise<boolean>((res) => {
+    img.onload = () => res(true);
+    img.onerror = () => res(false);
+    img.src = url;
+  });
+  if (!ok || !img.naturalWidth) {
+    URL.revokeObjectURL(url);
+    return null;
+  }
+  return { src: img, w: img.naturalWidth, h: img.naturalHeight, done: () => URL.revokeObjectURL(url) };
+}
+
+/**
+ * Phone photos are large. Send at most 2048 px on the long side as JPEG: enough
+ * detail for a landscape concept, small enough to store and upload on a phone,
+ * and it turns HEIC into something every model reads.
+ */
 export async function downscale(file: Blob, max = 2048): Promise<Blob> {
-  const bmp = await createImageBitmap(file).catch(() => null);
-  if (!bmp) throw new ApiError("This photo could not be opened. Try a JPEG or PNG.", "bad_type");
-  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const img = await decode(file);
+  if (!img)
+    throw new ApiError(
+      isHeic(file)
+        ? "This browser cannot open HEIC photos. Pick the photo from your Photos library in Safari, or set iPhone Settings > Camera > Formats to Most Compatible, then try again."
+        : "This photo could not be opened. Try a JPEG or PNG.",
+      "bad_type",
+    );
+  const k = Math.min(1, max / Math.max(img.w, img.h));
   const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * k);
-  c.height = Math.round(bmp.height * k);
-  c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-  bmp.close();
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new ApiError("This photo could not be prepared.", "bad_type"))), "image/jpeg", 0.86));
+  c.width = Math.max(1, Math.round(img.w * k));
+  c.height = Math.max(1, Math.round(img.h * k));
+  const g = c.getContext("2d");
+  if (!g) {
+    img.done();
+    throw new ApiError("This phone ran out of memory preparing the photo. Close other tabs and try again.", "bad_type");
+  }
+  g.drawImage(img.src, 0, 0, c.width, c.height);
+  img.done();
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new ApiError("This photo could not be prepared. Try a smaller photo or a screenshot of it.", "bad_type"))), "image/jpeg", 0.86));
 }
 
 export interface AiStatus {

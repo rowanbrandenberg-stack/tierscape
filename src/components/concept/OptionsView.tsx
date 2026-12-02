@@ -3,8 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ApiError } from "@/client/api";
 import { useEditor } from "@/client/editor";
-import { getPhoto } from "@/client/photoStore";
-import { proposalApi, requestKey, waitFor, type AiStatus, type Gen } from "@/client/proposalApi";
+import { useAccount } from "@/client/account";
+import { conceptPhotoKey, startNotice } from "@/client/photoStart";
+import { getPhoto, photoPlace, savePhoto, type PhotoPlace } from "@/client/photoStore";
+import { downscale, proposalApi, requestKey, waitFor, type AiStatus, type Gen } from "@/client/proposalApi";
+import { setResume, signInToResume, takeResume } from "@/client/resume";
 import { useSettings } from "@/client/settingsStore";
 import { TIER_LABEL, TIER_ORDER, type ConceptOption, type PhotoConcept } from "@/lib/concept";
 import { estimate, ITEM_KINDS, sanitizeItem, type EstimateItem } from "@/lib/estimate";
@@ -38,6 +41,11 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [phase, setPhase] = useState<string | null>(null);
   const resumed = useRef(false);
+  const [place, setPlace] = useState<PhotoPlace | null>(null);
+  const [repickErr, setRepickErr] = useState<string | null>(null);
+  const signedIn = useAccount((x) => !!x.me?.signedIn);
+  // One AI request at a time per slot, so a double tap cannot start two paid calls.
+  const inFlight = useRef(new Set<string>());
 
   const upd = useCallback((fn: (c: PhotoConcept) => void) => ed.commit((j) => void (j.concept && fn(j.concept))), [ed]);
   const live = (fn: (c: PhotoConcept) => void) => ed.mutate((j) => void (j.concept && fn(j.concept)));
@@ -45,7 +53,8 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
 
   useEffect(() => {
     let url: string | null = null;
-    getPhoto(`concept:${job.id}`).then((b) => b && setLocalPhoto((url = URL.createObjectURL(b)))).catch(() => undefined);
+    getPhoto(conceptPhotoKey(job.id)).then((b) => b && setLocalPhoto((url = URL.createObjectURL(b)))).catch(() => undefined);
+    photoPlace(conceptPhotoKey(job.id)).then(setPlace).catch(() => setPlace("missing"));
     proposalApi.aiStatus().then(setStatus).catch((e) => setStatusErr(e instanceof ApiError ? e.message : "Could not check the AI setup."));
     return () => void (url && URL.revokeObjectURL(url));
   }, [job.id]);
@@ -92,16 +101,40 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
     for (const p of c.pending ?? []) void follow(p, { id: p.id, kind: p.kind, tier: p.tier, status: "running", attempts: 1, error: null, result: null });
   }, [c.pending, follow]);
 
+  // Back from sign in or checkout with a draft waiting: run it once the server says drafting is allowed.
+  useEffect(() => {
+    if (!status?.ready) return;
+    if (takeResume(job.id)) void run("draft", null);
+    if (window.location.search.includes("resume=")) window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status?.ready, job.id]);
+
+  /** The photo is gone from this device (reloaded after it could only be kept in the tab): pick it again instead of starting over. */
+  async function repick(f: File | undefined) {
+    setRepickErr(null);
+    if (!f) return;
+    try {
+      const b = await downscale(f);
+      const r = await savePhoto(conceptPhotoKey(job.id), b);
+      setLocalPhoto(URL.createObjectURL(b));
+      setPlace(r.place);
+    } catch (e) {
+      setRepickErr(e instanceof ApiError ? e.message : "This photo could not be opened. Try a JPEG or PNG.");
+    }
+  }
+
   async function ensureUploaded(): Promise<PhotoConcept> {
     const cur = useEditor.getState().job!;
     if (cur.concept!.photoId) {
       await proposalApi.saveJob(cur);
       return cur.concept!;
     }
-    const blob = await getPhoto(`concept:${cur.id}`).catch(() => undefined);
-    if (!blob) throw new ApiError("The photo is not on this device. Start a new photo job from the home page.", "no_photo");
+    const blob = await getPhoto(conceptPhotoKey(cur.id)).catch(() => undefined);
+    if (!blob) throw new ApiError("The photo is not on this device any more. Add it again above, then draft.", "no_photo");
     setPhase("Saving the photo privately to your account");
-    const { photoId } = await proposalApi.uploadPhoto(cur, blob);
+    const { photoId } = await proposalApi.uploadPhoto(cur, blob).catch((e) => {
+      throw new ApiError(`Uploading the photo to your account failed: ${e instanceof ApiError ? e.message : "check your connection."}`, e instanceof ApiError ? e.code : "upload");
+    });
     upd((cc) => void (cc.photoId = photoId));
     const after = useEditor.getState().job!;
     await proposalApi.saveJob(after);
@@ -110,6 +143,8 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
 
   async function run(kind: Pending["kind"], tier: TierKey | null, instruction = "", reuse?: Pending) {
     const slot = kind === "draft" ? "draft" : `${kind}:${tier}`;
+    if (inFlight.current.has(slot)) return;
+    inFlight.current.add(slot);
     setErr(slot, null);
     try {
       const concept = await ensureUploaded();
@@ -122,7 +157,12 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
       await follow(p, g);
     } catch (e) {
       setPhase(null);
-      setErr(slot, e instanceof ApiError ? e.message : "That did not work. Try again.");
+      if (e instanceof ApiError && e.code === "signed_out") {
+        setResume(job.id);
+        setErr(slot, "You were signed out. Sign in again and the draft picks up where it left off.");
+      } else setErr(slot, e instanceof ApiError ? e.message : "That did not work. Try again.");
+    } finally {
+      inFlight.current.delete(slot);
     }
   }
 
@@ -140,14 +180,22 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
       <section className={s.top}>
         <figure className={s.photo}>
           {photoSrc ? <img src={photoSrc} alt="The client's yard today" onError={() => setAssetFailed(true)} /> : <span className="small muted">The photo is not on this device.</span>}
-          <figcaption className="small muted">{c.photoId ? "Saved privately to your account." : "On this device only until the first draft."}</figcaption>
+          <figcaption className="small muted">{c.photoId ? "Saved privately to your account." : place === "tab" ? "Kept in this tab only." : "On this device only until the first draft."}</figcaption>
+          {!c.photoId && place === "tab" && <p className="small warn" role="status">{startNotice({ photo: "tab", jobInTabOnly: false }, signedIn)}</p>}
+          {!c.photoId && place === "missing" && !localPhoto && (
+            <label className="btn sm">
+              Add the photo again
+              <input type="file" accept="image/*" hidden onChange={(e) => repick(e.target.files?.[0])} />
+            </label>
+          )}
+          {repickErr && <p className="warn" role="alert">{repickErr}</p>}
         </figure>
         <div className="stack" style={{ "--gap": "12px" } as React.CSSProperties}>
           <label className="label" htmlFor="c-req">Client request</label>
           <textarea id="c-req" className="input" rows={2} maxLength={600} value={c.request} onFocus={() => ed.checkpoint()} onChange={(e) => live((cc) => void (cc.request = e.target.value))} />
           <label className="label" htmlFor="c-notes">What you know about this job</label>
           <textarea id="c-notes" className="input" rows={3} maxLength={3000} value={c.notes} placeholder="Existing base, soil, access, budget, your own past price for this kind of work" onFocus={() => ed.checkpoint()} onChange={(e) => live((cc) => void (cc.notes = e.target.value))} />
-          <SetupState status={status} error={statusErr} />
+          <SetupState status={status} error={statusErr} jobId={job.id} />
           <div className="row">
             <button className="btn solid" disabled={!ready || drafting || !c.request.trim()} onClick={() => run("draft", null)}>
               {drafting ? "Drafting three options" : opts.length ? "Draft all three again" : "Draft three options"}
@@ -259,7 +307,7 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
   );
 }
 
-function SetupState({ status, error }: { status: AiStatus | null; error: string | null }) {
+function SetupState({ status, error, jobId }: { status: AiStatus | null; error: string | null; jobId: string }) {
   if (error) return <p className="warn">{error}</p>;
   if (!status) return <p className="small muted">Checking what is set up…</p>;
   if (status.ready) return null;
@@ -268,8 +316,13 @@ function SetupState({ status, error }: { status: AiStatus | null; error: string 
     <div className={s.setup} role="note">
       <strong>Drafting is not available yet</strong>
       <ul>{status.blockers.map((b) => <li key={b.code}>{b.message}</li>)}</ul>
-      {signIn && <Link className="btn sm" href="/signin">Sign in</Link>}
-      {status.blockers.some((b) => b.code === "plan" || b.code === "plan_feature") && <Link className="btn sm quiet" href="/pricing">See plans</Link>}
+      {signIn && (
+        <>
+          <Link className="btn sm solid" href={signInToResume(jobId)} onClick={() => setResume(jobId)}>Sign in to draft</Link>
+          <span className="small muted">Your photo and notes stay on this job. Open the sign in email on this same phone and browser, and the draft starts when you are back.</span>
+        </>
+      )}
+      {status.blockers.some((b) => b.code === "plan" || b.code === "plan_feature") && <Link className="btn sm quiet" href={`/pricing?next=${encodeURIComponent(`/jobs/${jobId}`)}`} onClick={() => setResume(jobId)}>See plans</Link>}
     </div>
   );
 }
