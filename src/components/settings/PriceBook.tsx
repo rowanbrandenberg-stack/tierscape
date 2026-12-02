@@ -25,7 +25,7 @@ export function PriceBook() {
   return (
     <section id="prices" className={s.section} aria-labelledby="prices-h">
       <div className={s.aside}>
-        <h2 id="prices-h" className="head">Prices</h2>
+        <h2 id="prices-h" className="head">Rates and pricing</h2>
         <p className="small muted">Set your basics, choose what each tier offers, then price each service the way you already quote it. Open a service only to see what is behind the number.</p>
       </div>
       <div className={s.content}>
@@ -53,7 +53,7 @@ export function PriceBook() {
           <h3 className="label">What each tier offers</h3>
           <div className="scroll-x">
             <table className="table">
-              <thead><tr><th /> {TIERS.map((t) => <th key={t.key}>{t.name}</th>)}</tr></thead>
+              <thead><tr><th />{TIERS.map((t) => <th key={t.key}>{t.name}</th>)}</tr></thead>
               <tbody>
                 {(Object.keys(AREA_TYPES) as AreaType[]).map((type) => (
                   <tr key={type}>

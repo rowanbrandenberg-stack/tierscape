@@ -16,7 +16,7 @@ export interface ReadyItem {
   state: ReadyState;
   detail: string;
   /** Where to change it. */
-  where: "profile" | "prices";
+  where: "profile" | "prices" | "proposal";
 }
 
 /** Value a kept default is remembered by. */
@@ -73,7 +73,7 @@ export function proposalReadiness(profile: Profile, pricing: Pricing): ReadyItem
     },
     {
       key: "warranty",
-      where: "profile",
+      where: "proposal",
       label: "Warranty terms",
       state: !profile.warranty?.trim() ? "fix" : review("warranty", profile.warranty === DEFAULT_WARRANTY),
       detail: !profile.warranty?.trim() ? "Empty. The homeowner agrees to these terms." : profile.warranty === DEFAULT_WARRANTY ? "Still the starting text. The homeowner agrees to these terms." : "Your own terms.",

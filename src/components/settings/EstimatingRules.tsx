@@ -1,7 +1,7 @@
 "use client";
 import { useSettings } from "@/client/settingsStore";
 import { DEFAULT_RATES, ITEM_KINDS, type RateRule } from "@/lib/estimate";
-import { depositPctOf, ratesOf } from "@/lib/settings";
+import { ratesOf } from "@/lib/settings";
 import s from "./settings.module.css";
 
 const n = (v: string) => {
@@ -21,9 +21,9 @@ export function EstimatingRules() {
   const edit = (key: string, patch: Partial<RateRule>) => setRates((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
   return (
-    <section className={s.section} aria-labelledby="rules-h">
+    <section id="rules" className={s.section} aria-labelledby="rules-h">
       <div className={s.aside}>
-        <h2 id="rules-h" className="head">Estimating rules</h2>
+        <h2 id="rules-h" className="head">Rate book for photo drafts</h2>
         <p className="small muted">Your costs and production rates for photo drafts. The draft uses these numbers whenever a line matches; anything else is marked as a suggestion for you to check. The starting values are samples: replace them with yours.</p>
       </div>
       <div className={s.content}>
@@ -31,11 +31,6 @@ export function EstimatingRules() {
           <label className="label" htmlFor="exp">How you work</label>
           <textarea id="exp" className="input" rows={4} maxLength={1500} value={profile.experience ?? ""} onChange={(e) => setProfile({ experience: e.target.value })} placeholder="We always put 4 in of compacted base under pavers. We do not pour concrete. Minimum job $1,200. We haul our own spoil." />
           <span className="small muted">Guides every draft. Never shown to clients.</span>
-        </div>
-        <div className="field" style={{ maxWidth: 260 }}>
-          <label className="label" htmlFor="dep">Deposit at signing, %</label>
-          <input id="dep" className={`input num ${s.numIn}`} type="number" min={0} max={100} step={5} value={depositPctOf(pricing)} onChange={(e) => setPricing((p) => void (p.depositPct = Math.min(100, n(e.target.value))))} />
-          <span className="small muted">Used for split terms. The balance is due on completion.</span>
         </div>
         <div className="scroll-x">
           <table className="table">

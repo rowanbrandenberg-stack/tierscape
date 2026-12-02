@@ -23,7 +23,7 @@ const ROWS = [
 export function Connections() {
   const f = useFeatures();
   return (
-    <section className={s.section} aria-labelledby="conn-h">
+    <section id="connections" className={s.section} aria-labelledby="conn-h">
       <div className={s.aside}>
         <h2 id="conn-h" className="head">Connections</h2>
         <p className="small muted">What is turned on for your account. Address lookup and Arizona property lines are always on.</p>
