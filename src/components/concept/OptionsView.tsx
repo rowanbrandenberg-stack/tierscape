@@ -9,10 +9,10 @@ import { getPhoto, photoPlace, savePhoto, type PhotoPlace } from "@/client/photo
 import { downscale, proposalApi, requestKey, waitFor, type AiStatus, type Gen } from "@/client/proposalApi";
 import { setResume, signInToResume, takeResume } from "@/client/resume";
 import { useSettings } from "@/client/settingsStore";
-import { TIER_LABEL, TIER_ORDER, type ConceptOption, type PhotoConcept } from "@/lib/concept";
+import { TIER_LABEL, TIER_ORDER, TIER_ROLE, tierProblems, type ConceptOption, type PhotoConcept } from "@/lib/concept";
 import { estimate, ITEM_KINDS, sanitizeItem, type EstimateItem } from "@/lib/estimate";
 import { breakdown, explainTotal, packageOf, priceAlternative, type Alternative, type PackageKey } from "@/lib/breakdown";
-import { usdCents } from "@/lib/proposal";
+import { priceUpgrades, usdCents } from "@/lib/proposal";
 import { money } from "@/lib/pricing";
 import type { TierKey } from "@/lib/types";
 import s from "./OptionsView.module.css";
@@ -173,6 +173,7 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
   const opts = TIER_ORDER.map((t) => c.options.find((o) => o.tier === t)).filter((o): o is ConceptOption => !!o);
   const results = opts.map((o) => estimate(o.items, c.measurement, pricing));
   const anyPrelim = results.some((r) => r.preliminary.length);
+  const problems = tierProblems(opts);
   const openQs = c.questions.filter((q) => !q.answer.trim());
 
   return (
@@ -289,8 +290,9 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
             <h2 id="review" className="head">Before the client sees it</h2>
             <label className={s.tick}>
               <input type="checkbox" checked={c.review.scopes} onChange={(e) => upd((cc) => void (cc.review = { ...cc.review, scopes: e.target.checked }))} />
-              <span>I read all three scopes, what each includes and leaves out, and the affordable option says plainly what preparation it skips.</span>
+              <span>I read all three scopes. Standard is what the client asked for, Simple keeps the same preparation and says how it differs, and every Premium upgrade is priced.</span>
             </label>
+            {problems.map((m) => <p key={m} className="warn" role="status">{m}</p>)}
             {anyPrelim && (
               <label className={s.tick}>
                 <input type="checkbox" checked={c.review.preliminary} onChange={(e) => upd((cc) => void (cc.review = { ...cc.review, preliminary: e.target.checked }))} />
@@ -350,6 +352,7 @@ function OptionCard(p: CardProps) {
   const { option: o, result: r } = p;
   const pricing = useSettings((x) => x.pricing);
   const pkgs = breakdown(o.items, p.measurement, pricing, Math.round(r.price * 100));
+  const ups = o.tier === "premium" ? priceUpgrades(o.items, p.measurement, pricing, o.upgrades) : [];
   const [instruction, setInstruction] = useState("");
   const [showLines, setShowLines] = useState(false);
   const edit = (fn: (o: ConceptOption) => void) => p.live((x) => { fn(x); x.source = "edited"; return x; });
@@ -375,7 +378,7 @@ function OptionCard(p: CardProps) {
       </div>
       <div className={s.cardBody}>
         <div className="spread">
-          <span className="label">{TIER_LABEL[o.tier]}</span>
+          <span className="label" title={TIER_ROLE[o.tier]}>{TIER_LABEL[o.tier]}</span>
           <button className={p.recommended ? "chip" : "link small"} onClick={p.onRecommend} aria-pressed={p.recommended}>{p.recommended ? "Recommended" : "Recommend this"}</button>
         </div>
         <input className={`input ${s.name}`} value={o.name} maxLength={60} aria-label="Option name" onFocus={p.checkpoint} onChange={(e) => edit((x) => void (x.name = e.target.value))} />
@@ -383,14 +386,23 @@ function OptionCard(p: CardProps) {
           <span className="num">{money(r.price)}</span>
           <span className="small muted">{r.days ? `About ${r.days} ${r.days === 1 ? "day" : "days"}, ${Math.round(r.hours)} crew hours` : ""}</span>
         </div>
+        <p className="small muted">{TIER_ROLE[o.tier]}</p>
         {r.preliminary.length > 0 && <p className={s.prelim}>Preliminary: {r.preliminary.join(" ")}</p>}
+        {ups.length > 0 && (
+          <div className={s.field}>
+            <span className="label">Upgrades over Standard</span>
+            <ul className={s.upgrades}>
+              {ups.map((u) => <li key={u.name}><span>{u.name}</span><span className="num">{u.addsCents > 0 ? `+${usdCents(u.addsCents)}` : "not priced"}</span></li>)}
+            </ul>
+          </div>
+        )}
         <textarea className="input" rows={3} value={o.summary} maxLength={400} aria-label="Summary for the client" onFocus={p.checkpoint} onChange={(e) => edit((x) => void (x.summary = e.target.value))} />
         <label className={s.field}>
-          <span className="label">How the preparation differs</span>
+          <span className="label">Preparation and how long it lasts</span>
           <textarea className="input" rows={3} value={o.prepNote} maxLength={500} onFocus={p.checkpoint} onChange={(e) => edit((x) => void (x.prepNote = e.target.value))} />
         </label>
         {field("Includes", "includes")}
-        {field("Leaves out", "excludes")}
+        {field(o.tier === "basic" ? "Simpler than Standard" : "Leaves out", "excludes")}
         {field("Limitations", "limitations")}
         {field("Benefits", "benefits")}
 

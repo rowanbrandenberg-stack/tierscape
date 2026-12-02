@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adoptDraft, conceptRenderPrompt, DraftInvalid, DraftSchema, draftPrompt, emptyConcept, type DraftOutput } from "./concept";
+import { adoptDraft, conceptRenderPrompt, DRAFT_SYSTEM, DraftInvalid, DraftSchema, draftPrompt, emptyConcept, optionPrompt, TIER_LABEL, tierProblems, type DraftOutput } from "./concept";
 import { DEFAULT_RATES } from "./estimate";
 
 /**
@@ -12,8 +12,8 @@ const opt = (tier: "basic" | "standard" | "premium", extra: Partial<DraftOutput[
   summary: "Summary",
   prep_note: "Prep differs",
   includes: ["Relay pavers"],
-  excludes: tier === "basic" ? ["No new aggregate base or compaction"] : [],
-  limitations: tier === "basic" ? ["Pavers may settle and shift on the existing sand"] : [],
+  excludes: tier === "basic" ? ["Plain concrete pavers instead of tumbled stone"] : [],
+  limitations: tier === "basic" ? ["Fewer colours to choose from"] : [],
   benefits: ["Looks tidy"],
   crew_steps: ["Lift pavers"],
   items: [
@@ -22,6 +22,7 @@ const opt = (tier: "basic" | "standard" | "premium", extra: Partial<DraftOutput[
   ],
   visual_change: "New paver surface",
   visual_keep: "House and deck",
+  upgrades: tier === "premium" ? [{ name: "Natural stone surface", item_labels: ["Mystery stone"] }] : [],
   ...extra,
 });
 const FIXTURE: DraftOutput = {
@@ -59,10 +60,36 @@ describe("adopting a draft", () => {
     expect(adoptDraft(FIXTURE, prev, DEFAULT_RATES, "m").measurement.areaSqft).toBe(96);
   });
 
-  it("refuses a draft missing an option or an affordable option that hides its gaps", () => {
+  it("refuses a draft missing an option or a Simple option that hides how it differs", () => {
     expect(() => adoptDraft({ ...FIXTURE, options: FIXTURE.options.slice(0, 2) }, emptyConcept(), DEFAULT_RATES, "m")).toThrow(DraftInvalid);
-    expect(() => adoptDraft({ ...FIXTURE, options: [opt("basic", { excludes: [], limitations: [] }), opt("standard"), opt("premium")] }, emptyConcept(), DEFAULT_RATES, "m")).toThrow(/leaves out/);
+    expect(() => adoptDraft({ ...FIXTURE, options: [opt("basic", { excludes: [], limitations: [] }), opt("standard"), opt("premium")] }, emptyConcept(), DEFAULT_RATES, "m")).toThrow(/differs from Standard/);
     expect(() => adoptDraft({ ...FIXTURE, options: [opt("basic", { items: [] }), opt("standard"), opt("premium")] }, emptyConcept(), DEFAULT_RATES, "m")).toThrow(/no line items/);
+  });
+
+  it("Simple never drops the preparation Standard needs", () => {
+    const stone = opt("basic").items[1];
+    // No preparation at all.
+    expect(() => adoptDraft({ ...FIXTURE, options: [opt("basic", { items: [stone] }), opt("standard"), opt("premium")] }, emptyConcept(), DEFAULT_RATES, "m")).toThrow(/preparation Standard includes/);
+    // Preparation, but not the base Standard uses.
+    const grading = { ...opt("basic").items[0], label: "Rough grading", rate_key: null };
+    expect(() => adoptDraft({ ...FIXTURE, options: [opt("basic", { items: [grading, stone] }), opt("standard"), opt("premium")] }, emptyConcept(), DEFAULT_RATES, "m")).toThrow(/drops preparation Standard needs: Road base/);
+  });
+
+  it("every Premium upgrade is tied to a line that prices it", () => {
+    const c = adoptDraft(FIXTURE, emptyConcept(), DEFAULT_RATES, "m");
+    const premium = c.options[2];
+    expect(premium.upgrades).toHaveLength(1);
+    expect(premium.items.find((it) => it.id === premium.upgrades![0].itemIds[0])?.label).toBe("Mystery stone");
+    expect(c.options[0].upgrades).toBeUndefined();
+    expect(() => adoptDraft({ ...FIXTURE, options: [opt("basic"), opt("standard"), opt("premium", { upgrades: [] })] }, emptyConcept(), DEFAULT_RATES, "m")).toThrow(/does not list its upgrades/);
+    expect(() => adoptDraft({ ...FIXTURE, options: [opt("basic"), opt("standard"), opt("premium", { upgrades: [{ name: "Fire pit", item_labels: ["Fire pit kit"] }] })] }, emptyConcept(), DEFAULT_RATES, "m")).toThrow(/Fire pit" has no line item/);
+  });
+
+  it("flags an upgrade whose line the contractor later deleted", () => {
+    const c = adoptDraft(FIXTURE, emptyConcept(), DEFAULT_RATES, "m");
+    expect(tierProblems(c.options)).toEqual([]);
+    const premium = { ...c.options[2], items: c.options[2].items.filter((it) => it.label !== "Mystery stone") };
+    expect(tierProblems([c.options[0], c.options[1], premium])).toEqual(['The Premium upgrade "Natural stone surface" no longer has a line pricing it.']);
   });
 
   it("keeps answered questions and asks no more than three new ones", () => {
@@ -85,6 +112,27 @@ describe("instructions", () => {
     expect(p).toContain("96 sq ft");
     expect(p).toContain("road_base |");
     expect(p).toContain("Play sand, no base");
+  });
+
+  it("names the options and their roles: Standard is the request, Simple keeps the prep, Premium prices upgrades", () => {
+    expect(TIER_LABEL.basic).toBe("Simple");
+    expect(DRAFT_SYSTEM).toMatch(/Standard\) is the anchor: exactly what the client asked for/);
+    expect(DRAFT_SYSTEM).toMatch(/never cuts necessary preparation, base, compaction, drainage or structure/);
+    expect(DRAFT_SYSTEM).toMatch(/Every upgrade must be priced/);
+    expect(DRAFT_SYSTEM).not.toMatch(/what preparation it skips/);
+  });
+
+  it("a Simple rewrite is told which preparation to keep", () => {
+    const c = adoptDraft(FIXTURE, emptyConcept("Fix patio"), DEFAULT_RATES, "m");
+    const ctx = { request: "Fix patio", notes: "", location: null, answers: [], measurement: null, laborRate: 60, crewSize: 2, experience: "", rates: DEFAULT_RATES };
+    expect(optionPrompt(ctx, c, "basic", "cheaper")).toContain("- Road base (road_base)");
+    expect(optionPrompt(ctx, c, "premium", "more")).not.toContain("Simple must keep");
+  });
+
+  it("Premium pictures show only the priced upgrades", () => {
+    const p = conceptRenderPrompt({ name: "x", visual: { change: "Stone patio", keep: "House" }, upgrades: [{ name: "Natural stone surface", itemIds: ["a"] }] }, "Fix patio");
+    expect(p).toContain("The only upgrades to show are: Natural stone surface.");
+    expect(conceptRenderPrompt({ name: "x", visual: { change: "Pavers", keep: "" } }, "r")).not.toContain("only upgrades");
   });
 
   it("render instructions keep the viewpoint and surroundings", () => {

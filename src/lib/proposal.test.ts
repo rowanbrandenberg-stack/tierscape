@@ -16,7 +16,7 @@ const settings = () => {
 };
 
 /** TEST FIXTURE ONLY: a stand in for a model reply. */
-const item = (label: string, rate_key: string | null, kind: "material" | "labor" = "material") => ({ label, kind, basis: "area" as const, rate: kind === "labor" ? 0.1 : 1, unit: kind === "labor" ? "person hr" : "sq ft", rate_key, unit_cost_estimate: 4, waste_pct: 5, work_package: "materials" as const });
+const item = (label: string, rate_key: string | null, kind: "material" | "labor" = "material", work_package: "prep" | "materials" = "materials") => ({ label, kind, basis: "area" as const, rate: kind === "labor" ? 0.1 : 1, unit: kind === "labor" ? "person hr" : "sq ft", rate_key, unit_cost_estimate: 4, waste_pct: 5, work_package });
 const draft: DraftOutput = {
   observations: [],
   assumptions: ["Existing sand is uneven"],
@@ -28,13 +28,14 @@ const draft: DraftOutput = {
     summary: "s",
     prep_note: "p",
     includes: ["a"],
-    excludes: tier === "basic" ? ["No aggregate base"] : [],
-    limitations: tier === "basic" ? ["May settle"] : [],
+    excludes: tier === "basic" ? ["Plain concrete pavers instead of tumbled"] : [],
+    limitations: tier === "basic" ? ["Fewer colour choices"] : [],
     benefits: [],
     crew_steps: ["Step"],
-    items: tier === "basic" ? [item("Relay", "labor_reset_pavers", "labor")] : [item("Pavers", "pavers"), item("Base", "road_base"), item("Lay", "labor_lay_pavers", "labor"), item("Custom", null)],
+    items: tier === "basic" ? [item("Plain pavers", "pavers"), item("Base", "road_base", "material", "prep"), item("Lay", "labor_lay_pavers", "labor")] : [item("Pavers", "pavers"), item("Base", "road_base", "material", "prep"), item("Lay", "labor_lay_pavers", "labor"), item("Custom", null)],
     visual_change: "c",
     visual_keep: "k",
+    upgrades: tier === "premium" ? [{ name: "Custom border", item_labels: ["Custom"] }] : [],
   })),
 };
 
@@ -59,6 +60,31 @@ describe("one option list for both kinds of job", () => {
     expect(opts[0].price).toBeGreaterThan(0);
     expect(opts[2].preliminary.length).toBeGreaterThan(0);
     expect(opts[0].scope[0].size).toMatch(/estimated/);
+  });
+
+  it("each Premium upgrade carries what it adds, and the homeowner sees it", () => {
+    const s = settings();
+    const job = photoJob();
+    const [, standard, premium] = jobOptions(job, s.pricing);
+    expect(standard.upgrades).toEqual([]);
+    expect(premium.upgrades).toHaveLength(1);
+    expect(premium.upgrades[0].name).toBe("Custom border");
+    expect(premium.upgrades[0].addsCents).toBeGreaterThan(0);
+    expect(premium.upgrades[0].addsCents).toBeLessThanOrEqual(Math.round(premium.price * 100));
+    const pub = buildPublicProposal(job, s.profile, s.pricing);
+    expect(pub.options[2].upgrades[0]).toEqual(premium.upgrades[0]);
+  });
+
+  it("will not publish when Simple drops Standard's preparation or an upgrade is unpriced", () => {
+    const s = settings();
+    const job = photoJob();
+    const c = job.concept!;
+    c.review = { scopes: true, preliminary: true };
+    c.options[0] = { ...c.options[0], items: c.options[0].items.filter((it) => it.pkg !== "prep") };
+    c.options[2] = { ...c.options[2], items: c.options[2].items.filter((it) => it.label !== "Custom") };
+    const { blockers } = publishReadiness(job, s.profile, s.pricing);
+    expect(blockers.some((b) => b.includes("Simple option leaves out the preparation"))).toBe(true);
+    expect(blockers.some((b) => b.includes('upgrade "Custom border" no longer has a line'))).toBe(true);
   });
 });
 
@@ -94,7 +120,7 @@ describe("homeowner payload", () => {
     expect(p.disclosures.join(" ")).toMatch(/preliminary/);
     expect(p.disclosures.join(" ")).toMatch(/concept images/);
     expect(p.disclosures.join(" ")).toMatch(/under the surface/);
-    expect(p.options[0].excludes).toContain("No aggregate base");
+    expect(p.options[0].excludes).toContain("Plain concrete pavers instead of tumbled");
     expect(p.options.every((o) => o.depositCents + o.balanceCents === o.priceCents)).toBe(true);
   });
 

@@ -1,7 +1,7 @@
 import { allocateMoney, breakdown, explainTotal, priceAlternative, type PackageLine, type PricedAlternative } from "./breakdown";
 import { AREA_TYPES } from "./catalog";
-import { TIER_LABEL, TIER_ORDER } from "./concept";
-import { estimate, type EstimateResult } from "./estimate";
+import { TIER_LABEL, TIER_ORDER, tierProblems, type Upgrade } from "./concept";
+import { estimate, type EstimateItem, type EstimateResult, type EstimateRules, type Measurement } from "./estimate";
 import { groupSize, quote, type Quote } from "./pricing";
 import { DEFAULT_WARRANTY, depositPctOf, profileProblems, type Pricing, type Profile } from "./settings";
 import { TIERS, type Job, type TierKey } from "./types";
@@ -33,8 +33,29 @@ export interface OptionView {
   breakdown: PackageLine[];
   /** Contractor reviewed ways to save, each recalculated with the same arithmetic. */
   alternatives: PricedAlternative[];
+  /** Premium upgrades over Standard, each with what it adds to the price. */
+  upgrades: PricedUpgrade[];
   /** Contractor only. */
   internal: { quote: Quote | null; estimate: EstimateResult | null };
+}
+
+export interface PricedUpgrade {
+  name: string;
+  /** What this upgrade adds to the option's price, at customer prices. */
+  addsCents: number;
+}
+
+/** An upgrade's price is the option with it minus the option without its lines, with the same arithmetic. */
+export function priceUpgrades(items: EstimateItem[], m: Measurement, r: EstimateRules, ups: Upgrade[] | undefined): PricedUpgrade[] {
+  if (!ups?.length) return [];
+  const full = estimate(items, m, r).price;
+  return ups
+    .map((u) => {
+      const ids = new Set(u.itemIds);
+      const without = estimate(items.filter((it) => !ids.has(it.id)), m, r).price;
+      return { name: u.name, addsCents: toCents(Math.max(0, full - without)) };
+    })
+    .filter((u) => u.name.trim());
 }
 
 export const isPhotoJob = (j: Pick<Job, "kind" | "concept">) => j.kind === "photo" && !!j.concept;
@@ -64,6 +85,7 @@ export function jobOptions(job: Job, pricing: Pricing): OptionView[] {
           hasRender: !!o.render,
           breakdown: breakdown(o.items, c.measurement, pricing, toCents(e.price)),
           alternatives: (o.alternatives ?? []).filter((a) => a.reviewed && a.label.trim()).map((a) => priceAlternative(o.items, c.measurement, pricing, a)).filter((a): a is PricedAlternative => !!a),
+          upgrades: o.tier === "premium" ? priceUpgrades(o.items, c.measurement, pricing, o.upgrades) : [],
           internal: { quote: null, estimate: e },
         };
       });
@@ -87,6 +109,7 @@ export function jobOptions(job: Job, pricing: Pricing): OptionView[] {
       hasRender: false,
       breakdown: planBreakdown(q),
       alternatives: [],
+      upgrades: [],
       internal: { quote: q, estimate: null },
     };
   });
@@ -137,6 +160,7 @@ export interface PublicOption {
   breakdown: PackageLine[];
   explanation: string;
   alternatives: PricedAlternative[];
+  upgrades: PricedUpgrade[];
 }
 
 export interface PublicProposal {
@@ -249,6 +273,7 @@ export function buildPublicProposal(job: Job, profile: Profile, pricing: Pricing
         breakdown: o.breakdown,
         explanation: photo ? explainTotal(o.breakdown) : o.breakdown.length > 1 ? "This is the installed price for the whole job, including materials, labor and cleanup. Here is how it divides by area." : "",
         alternatives: o.alternatives,
+        upgrades: o.upgrades,
       };
     }),
     terms: { depositPct, lines: terms },
@@ -303,8 +328,9 @@ export function publishReadiness(job: Job, profile: Profile, pricing: Pricing): 
     if (!c.review.scopes) blockers.push("Review the three scopes, inclusions and exclusions, and tick that you checked them.");
     const prelim = opts.some((o) => o.preliminary.length);
     if (prelim && !c.review.preliminary) blockers.push("Some sizes or costs are still estimates. Confirm them, or tick that you are publishing a preliminary price.");
-    const basic = c.options.find((o) => o.tier === "basic");
-    if (basic && !basic.excludes.length && !basic.limitations.length) blockers.push("The affordable option must say what it leaves out.");
+    // Simple keeps Standard's preparation and says how it differs; every Premium upgrade stays priced.
+    blockers.push(...tierProblems(c.options));
+    for (const u of opts.find((o) => o.tier === "premium")?.upgrades ?? []) if (!(u.addsCents > 0)) blockers.push(`The Premium upgrade "${u.name}" adds nothing to the price. Price it or remove it.`);
     if (!c.photoId) warnings.push("The yard photo is not saved to your account, so the homeowner will not see it.");
     if (opts.some((o) => !o.hasRender)) warnings.push("Some options have no concept picture yet.");
   } else if (!job.areas.length && !job.plants.length && !(job.extras ?? []).length) blockers.push("Draw at least one work area on the plan.");

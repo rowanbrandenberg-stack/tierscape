@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { confirmImages, refundImages, reserveImages, type Access } from "@/lib/billing/core";
-import { adoptDraft, adoptOption, conceptRenderPrompt, DRAFT_SYSTEM, DraftSchema, emptyConcept, OptionSchema, optionPrompt, draftPrompt, TIER_ORDER, type DraftContext, type PhotoConcept } from "@/lib/concept";
+import { adoptDraft, adoptOption, assertTiers, conceptRenderPrompt, DRAFT_SYSTEM, DraftSchema, emptyConcept, OptionSchema, optionPrompt, draftPrompt, TIER_ORDER, type DraftContext, type PhotoConcept } from "@/lib/concept";
 import { ratesOf } from "@/lib/settings";
 import type { Job, TierKey } from "@/lib/types";
 import { companySettings, assertDraftable } from "./aiGate";
@@ -114,7 +114,10 @@ export async function startGeneration(kind: GenKind, s: CompanySession, a: Acces
     }
     if (kind === "option") {
       const out = await claudeStructured({ system: DRAFT_SYSTEM, content: [bytesToBlock(photo.bytes, photo.row.content_type), { type: "text", text: optionPrompt(ctx, concept, tier!, str(body.instruction, 800)) }], schema: OptionSchema, maxTokens: 12_000 });
-      return { result: { option: { ...adoptOption(out.value, tier!, rates), source: "ai" } }, model: out.model };
+      const option = { ...adoptOption(out.value, tier!, rates), source: "ai" as const };
+      // The rewritten option still has to fit with the other two: Simple keeps Standard's preparation.
+      if (tier === "basic") assertTiers(concept.options.map((o) => (o.tier === tier ? option : o)));
+      return { result: { option }, model: out.model };
     }
     // render: one image from the allowance, refunded if it fails.
     const option = concept.options.find((o) => o.tier === tier);

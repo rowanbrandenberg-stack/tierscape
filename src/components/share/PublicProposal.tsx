@@ -232,6 +232,12 @@ export function PublicProposal({ token }: { token: string }) {
         {opt.excludes.length > 0 && <><h3 className={s.h3}>Not included</h3><ul className={s.no}>{opt.excludes.map((x) => <li key={x}>{x}</li>)}</ul></>}
         {opt.limitations.length > 0 && <><h3 className={s.h3}>Good to know</h3><ul>{opt.limitations.map((x) => <li key={x}>{x}</li>)}</ul></>}
         {opt.prepNote && <><h3 className={s.h3}>How it is built</h3><p>{opt.prepNote}</p></>}
+        {opt.upgrades?.length > 0 && (
+          <>
+            <h3 className={s.h3}>Upgrades over Standard</h3>
+            <table className={s.scope}><tbody>{opt.upgrades.map((u) => <tr key={u.name}><td>{u.name}</td><td className="num">+{usdCents(u.addsCents)}</td></tr>)}</tbody></table>
+          </>
+        )}
         {opt.benefits.length > 0 && <><h3 className={s.h3}>What you get</h3><ul>{opt.benefits.map((x) => <li key={x}>{x}</li>)}</ul></>}
         {p.kind === "plan" && opt.scope.length > 0 && (
           <table className={s.scope}><tbody>{opt.scope.map((g) => <tr key={g.title}><td>{g.title}</td><td className="num">{g.size}</td></tr>)}</tbody></table>

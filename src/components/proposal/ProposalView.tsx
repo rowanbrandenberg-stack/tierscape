@@ -4,7 +4,7 @@ import { useEditor } from "@/client/editor";
 import { useSettings } from "@/client/settingsStore";
 import { yardIllustration } from "@/lib/illustration";
 import { money } from "@/lib/pricing";
-import { isPhotoJob, jobOptions, splitAmounts } from "@/lib/proposal";
+import { isPhotoJob, jobOptions, splitAmounts, usdCents } from "@/lib/proposal";
 import { depositPctOf } from "@/lib/settings";
 import { proposalApi } from "@/client/proposalApi";
 import { Readiness } from "./Readiness";
@@ -94,6 +94,7 @@ export function ProposalView({ onBuild }: { onBuild: () => void }) {
               {q.includes.length > 0 && <><span className="label">Includes</span><ul>{q.includes.map((x) => <li key={x}>{x}</li>)}</ul></>}
               {q.excludes.length > 0 && <><span className="label">Not included</span><ul>{q.excludes.map((x) => <li key={x}>{x}</li>)}</ul></>}
               {q.limitations.length > 0 && <><span className="label">Limitations</span><ul>{q.limitations.map((x) => <li key={x}>{x}</li>)}</ul></>}
+              {q.upgrades.length > 0 && <><span className="label">Upgrades over Standard</span><ul>{q.upgrades.map((u) => <li key={u.name}>{u.name}: +{usdCents(u.addsCents)}</li>)}</ul></>}
               {q.prepNote && <p className="small muted">{q.prepNote}</p>}
               {q.preliminary.length > 0 && <p className="small">Preliminary price, based on a photo. Confirmed after the area is measured on site.</p>}
             </div>

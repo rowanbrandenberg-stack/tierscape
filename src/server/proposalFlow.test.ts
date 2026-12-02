@@ -135,13 +135,14 @@ describe("what a homeowner link returns", () => {
       summary: "s",
       prep_note: "p",
       includes: ["a"],
-      excludes: tier === "basic" ? ["No new aggregate base or compaction"] : [],
-      limitations: tier === "basic" ? ["Pavers may settle on the existing sand"] : [],
+      excludes: tier === "basic" ? ["Plain pavers instead of tumbled"] : [],
+      limitations: tier === "basic" ? ["Fewer colour choices"] : [],
       benefits: [],
       crew_steps: ["secret crew step"],
       items: [{ label: "Pavers", kind: "material" as const, basis: "area" as const, rate: 1, unit: "sq ft", rate_key: "pavers", unit_cost_estimate: 0, waste_pct: 5, work_package: "materials" as const }],
       visual_change: "c",
       visual_keep: "k",
+      upgrades: tier === "premium" ? [{ name: "Wider pavers", item_labels: ["Pavers"] }] : [],
     })),
   };
 
@@ -158,6 +159,6 @@ describe("what a homeowner link returns", () => {
     expect(findPrivateKeys(view)).toEqual([]);
     const flat = JSON.stringify(view);
     for (const secret of ["secret note", "secret how we work", "secret crew step", "ph_1", "internal", "unitCost"]) expect(flat).not.toContain(secret);
-    expect(view.proposal.options[0].excludes).toContain("No new aggregate base or compaction");
+    expect(view.proposal.options[0].excludes).toContain("Plain pavers instead of tumbled");
   });
 });

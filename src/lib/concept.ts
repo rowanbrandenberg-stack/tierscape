@@ -11,7 +11,19 @@ import type { TierKey } from "./types";
  */
 
 export const TIER_ORDER: TierKey[] = ["basic", "standard", "premium"];
-export const TIER_LABEL: Record<TierKey, string> = { basic: "Affordable", standard: "Standard", premium: "Premium" };
+export const TIER_LABEL: Record<TierKey, string> = { basic: "Simple", standard: "Standard", premium: "Premium" };
+/** What each option is for, in words the contractor and the homeowner both see. */
+export const TIER_ROLE: Record<TierKey, string> = {
+  basic: "The same result for less, with the same preparation",
+  standard: "Exactly what you asked for",
+  premium: "Upgrades over Standard, each one priced",
+};
+
+/** A Premium upgrade over Standard and the lines that price it. */
+export interface Upgrade {
+  name: string;
+  itemIds: string[];
+}
 
 export interface RenderRef {
   assetId: string;
@@ -37,6 +49,8 @@ export interface ConceptOption {
   source: "ai" | "edited";
   /** Ways to save the contractor set up as real scope changes. Older jobs have none. */
   alternatives?: Alternative[];
+  /** Premium only: each visible upgrade over Standard, tied to the lines that price it. Older jobs have none. */
+  upgrades?: Upgrade[];
 }
 
 export interface Observation {
@@ -115,6 +129,9 @@ export const OptionSchema = z.object({
   items: z.array(Item),
   visual_change: z.string().describe("Only the surfaces and features this option changes, as they would look finished"),
   visual_keep: z.string().describe("Everything in the photo that must stay exactly as it is"),
+  upgrades: z
+    .array(z.object({ name: z.string().describe("The upgrade as the homeowner sees it, under 8 words"), item_labels: z.array(z.string()).describe("The exact labels of this option's line items that price it") }))
+    .describe("Premium only: every upgrade over Standard that shows in the concept or that the homeowner would feel, each tied to the line items that price it. Empty for Simple and Standard."),
 });
 
 export const DraftSchema = z.object({
@@ -167,6 +184,7 @@ export function adoptOption(raw: OptionOutput, tier: TierKey, rates: RateRule[])
     return rule ? applyRule(base, rule) : base;
   });
   if (!items.length) throw new DraftInvalid(`The ${TIER_LABEL[tier]} option came back with no line items.`);
+  const upgrades = tier === "premium" ? priceUpgrades(raw.upgrades, items) : undefined;
   return {
     tier,
     name: text(raw.name, 60) || TIER_LABEL[tier],
@@ -181,7 +199,59 @@ export function adoptOption(raw: OptionOutput, tier: TierKey, rates: RateRule[])
     visual: { change: text(raw.visual_change, 900), keep: text(raw.visual_keep, 600) },
     render: null,
     source: "ai",
+    ...(upgrades ? { upgrades } : {}),
   };
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Every Premium upgrade must point at lines that price it, so nothing shows in the picture for free. */
+function priceUpgrades(raw: OptionOutput["upgrades"] | undefined, items: EstimateItem[]): Upgrade[] {
+  const ups = (Array.isArray(raw) ? raw : []).slice(0, 8);
+  if (!ups.length) throw new DraftInvalid("The Premium option does not list its upgrades over Standard. Generate again so each upgrade is priced.");
+  return ups.map((u) => {
+    const name = text(u.name, 80);
+    const wanted = new Set(list(u.item_labels, 10, 140).map(norm));
+    const itemIds = items.filter((it) => wanted.has(norm(it.label))).map((it) => it.id);
+    if (!name || !itemIds.length) throw new DraftInvalid(`The Premium upgrade "${name || "unnamed"}" has no line item pricing it. Generate again so every upgrade is priced.`);
+    return { name, itemIds };
+  });
+}
+
+type TierShape = Pick<ConceptOption, "tier" | "items" | "excludes" | "limitations" | "upgrades">;
+const prepKeys = (o: TierShape) => new Set(o.items.filter((it) => it.pkg === "prep" && it.rateKey).map((it) => it.rateKey!));
+const hasPrep = (o: TierShape) => o.items.some((it) => it.pkg === "prep");
+
+/**
+ * Checks across the three options. Simple may use simpler materials or a
+ * smaller feature but keeps the preparation Standard needs, and says how it
+ * differs. Premium upgrades must stay priced after the contractor's edits.
+ * An empty list means the set is sound.
+ */
+export function tierProblems(options: TierShape[]): string[] {
+  const by = (t: TierKey) => options.find((o) => o.tier === t);
+  const simple = by("basic");
+  const standard = by("standard");
+  const premium = by("premium");
+  const out: string[] = [];
+  if (simple && !simple.excludes.length && !simple.limitations.length) out.push("The Simple option does not say how it differs from Standard.");
+  if (simple && standard && hasPrep(standard)) {
+    const have = prepKeys(simple);
+    const missing = [...prepKeys(standard)].filter((k) => !have.has(k));
+    if (!hasPrep(simple)) out.push("The Simple option leaves out the preparation Standard includes. Simple can save on materials or size, never on base, drainage or structure.");
+    else if (missing.length) out.push(`The Simple option drops preparation Standard needs: ${missing.map((k) => standard.items.find((it) => it.rateKey === k)?.label ?? k).join(", ")}.`);
+  }
+  if (premium?.upgrades) {
+    const ids = new Set(premium.items.map((it) => it.id));
+    for (const u of premium.upgrades) if (!u.itemIds.some((id) => ids.has(id))) out.push(`The Premium upgrade "${u.name}" no longer has a line pricing it.`);
+  }
+  return out;
+}
+
+/** At draft time a failing set is refused so it can be generated again. */
+export function assertTiers(options: TierShape[]): void {
+  const p = tierProblems(options);
+  if (p.length) throw new DraftInvalid(`${p[0]} Generate again.`);
 }
 
 /** A whole draft: three options, one per tier, with the budget option's gaps written down. */
@@ -192,9 +262,7 @@ export function adoptDraft(raw: DraftOutput, prev: PhotoConcept, rates: RateRule
     if (!o) throw new DraftInvalid(`The draft is missing the ${TIER_LABEL[t]} option.`);
     return adoptOption(o, t, rates);
   });
-  const basic = options[0];
-  if (!basic.excludes.length && !basic.limitations.length)
-    throw new DraftInvalid("The affordable option does not say what it leaves out. Generate again so the homeowner sees the trade off.");
+  assertTiers(options);
   const lo = Math.max(0, finite(raw.size_estimate?.low_sqft));
   const hi = Math.max(lo, finite(raw.size_estimate?.high_sqft));
   const keepMeasure = prev.measurement.confirmed || prev.measurement.source === "contractor";
@@ -229,17 +297,20 @@ export function adoptDraft(raw: DraftOutput, prev: PhotoConcept, rates: RateRule
 export const DRAFT_SYSTEM = [
   "You draft landscaping proposals for a licensed landscape contractor. Landscaping and hardscape only: patios, pavers, walkways, flagstone, planting beds, lawn, edging, gravel, retaining walls under 3 ft, drip irrigation and low voltage lighting. Never propose other trades.",
   "You receive one photo of a client's yard, the client's request, the contractor's notes, the contractor's rate book and their crew cost.",
-  "Write three genuinely different approaches: basic (affordable), standard and premium. Price is not yours to set: you give line items and the contractor's software does the arithmetic.",
+  "Write three options. Price is not yours to set: you give line items and the contractor's software does the arithmetic.",
+  "standard (Standard) is the anchor: exactly what the client asked for, built properly. Do not add or drop features the client did not ask about.",
+  "basic (Simple) reaches the same goal for less money: a simpler material, a smaller or plainer feature, fewer plants, or part of the work left for later. It never cuts necessary preparation, base, compaction, drainage or structure: keep every preparation line Standard needs, with the same rate book key.",
+  "premium (Premium) is Standard plus genuine upgrades a homeowner can see or feel and that suit this yard. Every upgrade must be priced: list it in upgrades with the exact labels of the line items that pay for it.",
   "Rules:",
   "1. Only describe what is visible in the photo or stated in the request or notes. Mark each observation visible or reported.",
   "2. Never infer underground conditions, base depth, soil type, drainage below grade, utilities, irrigation lines or exact dimensions from the photo. Anything you need about them is an assumption or a question.",
   "3. Give a size range in sq ft with what you scaled it from (a paver, a door, a step). It is a guess and will be labelled as one.",
-  "4. The basic option must say plainly what preparation it skips (for example no new aggregate base or compaction) and what that means: settling, shifting, weeds, shorter life. Put that in excludes and limitations. Never present an unprepared base as equal quality, even when the finished surface looks the same.",
-  "5. When two options look alike finished but differ underneath, explain the difference in prep_note.",
-  "6. Premium adds upgrades a homeowner can see or feel and that are justified for this yard. Do not pad it.",
+  "4. Simple must say plainly how it differs from Standard (what is simpler, smaller or left for later) and what that means for the client. Put that in excludes and limitations. If the goal cannot be met for less without cutting preparation, make Simple a smaller first phase and say so.",
+  "5. prep_note explains the preparation and how long the work should last. Simple and Standard share the same preparation; say so.",
+  "6. Premium: do not pad it. Every feature named in its visual_change must be one of its upgrades or part of Standard. Never show anything in a picture that is not priced.",
   "7. Items: use the rate book key whenever an entry matches, and use its unit. For lines with no match, set rate_key to null and give your best cost estimate; it will be shown to the contractor as a suggestion. Labor lines are person hours per sq ft, per lin ft, or in total. Include demolition, disposal, hauling, delivery and equipment rental when the work needs them.",
   "8. Ask at most three questions, only ones whose answer would change the scope or price by a lot. Skip anything already answered.",
-  "9. visual_change describes only the finished surfaces and plants for this option. visual_keep lists the house, walls, deck, fences, trees, neighbouring paving and anything else that must not change.",
+  "9. visual_change describes only the finished surfaces and plants for this option, and only features in its line items. visual_keep lists the house, walls, deck, fences, trees, neighbouring paving and anything else that must not change. The three pictures must read as the same yard from the same spot.",
   "Write plainly, without hyphens or dashes, for a homeowner who is not in the trade.",
 ].join("\n");
 
@@ -273,6 +344,12 @@ export function draftPrompt(c: DraftContext): string {
   return L.join("\n");
 }
 
+/** Standard's preparation lines, which a rewritten Simple option must keep. */
+function keepPrep(concept: PhotoConcept): string[] {
+  const prep = concept.options.find((o) => o.tier === "standard")?.items.filter((it) => it.pkg === "prep") ?? [];
+  return prep.length ? ["Standard's preparation, which Simple must keep with the same rate book keys:", ...prep.map((it) => `- ${it.label} (${it.rateKey ?? "no key"})`)] : [];
+}
+
 export function optionPrompt(c: DraftContext, concept: PhotoConcept, tier: TierKey, instruction: string): string {
   const others = concept.options.filter((o) => o.tier !== tier).map((o) => `${TIER_LABEL[o.tier]}: ${o.name}. ${o.summary}`);
   return [
@@ -280,6 +357,7 @@ export function optionPrompt(c: DraftContext, concept: PhotoConcept, tier: TierK
     `Estimated work area: ${concept.measurement.areaSqft} sq ft, ${concept.measurement.edgeFt} lin ft of edge (${concept.measurement.confirmed ? "measured" : "estimated"}).`,
     "The other options, which stay as they are:",
     ...others,
+    ...(tier === "basic" ? keepPrep(concept) : []),
     `Rewrite only the ${tier} (${TIER_LABEL[tier]}) option. Keep it different from the others.`,
     `The contractor asks: ${text(instruction, 800) || "Draft it again."}`,
   ].join("\n");
@@ -289,14 +367,16 @@ export function optionPrompt(c: DraftContext, concept: PhotoConcept, tier: TierK
  * The image edit instructions for one option's concept picture. The photo's
  * viewpoint, house and surroundings must survive untouched.
  */
-export function conceptRenderPrompt(o: Pick<ConceptOption, "name" | "visual">, request: string): string {
+export function conceptRenderPrompt(o: Pick<ConceptOption, "name" | "visual" | "upgrades">, request: string): string {
+  const ups = (o.upgrades ?? []).map((u) => u.name).filter(Boolean);
   return [
     "Edit this photo of a real yard into a realistic concept of finished landscaping work.",
     "Keep the exact camera position, lens, framing, perspective, time of day and lighting. Keep the house, siding, stone, windows, doors, deck, steps, fences, walls, trees, neighbouring paving, sky and every object not named below exactly as they are, in the same place and size.",
     `Change only this: ${o.visual.change}`,
     o.visual.keep ? `Must stay unchanged: ${o.visual.keep}` : "",
+    ups.length ? `The only upgrades to show are: ${ups.join("; ")}. Show nothing else that is new.` : "",
     `Context from the client: ${text(request, 300)}`,
-    "No people, no furniture, no text, no logos, no watermarks. Do not add plants or features that are not named. Photorealistic, not an illustration.",
+    "Same weather, season, shadows and colour balance as the photo. No people, no furniture, no text, no logos, no watermarks. Do not add plants or features that are not named. Photorealistic, not an illustration.",
   ]
     .filter(Boolean)
     .join("\n");
