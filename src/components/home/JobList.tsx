@@ -31,7 +31,7 @@ export function JobList() {
       {!mounted ? null : list.length === 0 ? (
         <div className={s.empty}>
           <p className="head">No jobs yet.</p>
-          <p className="muted">Enter an address above to start one, or open the sample job to look around first.</p>
+          <p className="muted">Add a yard photo or an address above to start one, or open the sample job to look around first.</p>
         </div>
       ) : (
         <ul className={s.grid}>

@@ -42,6 +42,13 @@ export function BillingPanel({ me }: { me: Me }) {
       if (m?.subscription && ["active", "trialing"].includes(m.subscription.status)) {
         clearInterval(t);
         setWaiting(false);
+        const next = new URLSearchParams(window.location.search).get("next");
+        // Back to the job that was waiting for a plan; its draft starts there once drafting is allowed.
+        if (next && next.startsWith("/jobs/") && !next.startsWith("//")) {
+          setNote("Payment confirmed. Taking you back to your job.");
+          window.location.assign(next);
+          return;
+        }
         setNote("Payment confirmed. Your plan is active.");
         window.history.replaceState(null, "", "/account");
       } else if (++n > 20) {

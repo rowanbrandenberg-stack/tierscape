@@ -84,7 +84,7 @@ export function NewPhotoJob() {
       <div className="row">
         <button className="btn solid" disabled={busy || !file || !request.trim()}>{busy ? "Starting" : "Draft three options"} <span aria-hidden="true">→</span></button>
       </div>
-      {error ? <p className="warn" role="alert">{error}</p> : <p className="small muted">Tierscape drafts affordable, standard and premium options with concept pictures from the photo. You review every price before the client sees it.</p>}
+      {error ? <p className="warn" role="alert">{error}</p> : <p className="small muted">TierScape drafts Simple, Standard and Premium options with concept pictures from the photo. You review every price before the client sees it.</p>}
     </form>
   );
 }

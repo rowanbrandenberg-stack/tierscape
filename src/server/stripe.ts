@@ -82,7 +82,18 @@ export async function stripe<T>(method: "GET" | "POST" | "DELETE", path: string,
  * session; the founding coupon is attached here on the server, never by the
  * browser. No Stripe trial is used, so every discounted month is a paid one.
  */
-export function createCheckout(o: { companyId: string; customerId: string; plan: PlanKey; cadence: Cadence; founding: boolean; origin: string; attempt: string }) {
+/** Where Checkout returns. A job path brings the contractor back to the job they were drafting; only paths on this site. */
+export function checkoutReturn(origin: string, next: string | null) {
+  const back = next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next.slice(0, 200) : null;
+  return {
+    success: `${origin}/account?checkout=done${back ? `&next=${encodeURIComponent(back)}` : ""}`,
+    cancel: back ? `${origin}${back}${back.includes("?") ? "&" : "?"}checkout=cancelled` : `${origin}/pricing?checkout=cancelled`,
+    key: back ?? "",
+  };
+}
+
+export function createCheckout(o: { companyId: string; customerId: string; plan: PlanKey; cadence: Cadence; founding: boolean; origin: string; attempt: string; next?: string | null }) {
+  const ret = checkoutReturn(o.origin, o.next ?? null);
   const c = stripeConfig();
   const price = c.prices[o.plan][o.cadence];
   if (!price) throw new Error("That plan is not on sale yet.");
@@ -100,10 +111,11 @@ export function createCheckout(o: { companyId: string; customerId: string; plan:
       subscription_data: { metadata: { company_id: o.companyId, founding: o.founding ? "1" : "0" } },
       metadata: { company_id: o.companyId },
       expires_at: Math.floor(Date.now() / 1000) + 45 * 60,
-      success_url: `${o.origin}/account?checkout=done`,
-      cancel_url: `${o.origin}/pricing?checkout=cancelled`,
+      success_url: ret.success,
+      cancel_url: ret.cancel,
     },
-    `checkout:${o.companyId}:${o.plan}:${o.cadence}:${o.founding ? "f" : "s"}:${o.attempt}`,
+    // The return path is part of the key: the same key with different parameters is refused by Stripe.
+    `checkout:${o.companyId}:${o.plan}:${o.cadence}:${o.founding ? "f" : "s"}:${o.attempt}:${ret.key}`,
   );
 }
 

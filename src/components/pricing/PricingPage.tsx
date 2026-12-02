@@ -42,8 +42,14 @@ const FAQ: { q: string; a: string }[] = [
   { q: "How does the free trial work?", a: "Every company can try Pro free for 14 days without a credit card, with one active real job. Nothing is charged when the trial ends. Your work stays viewable and exportable, and starting a plan always takes an explicit checkout." },
   { q: "How do I cancel?", a: "Cancel any time from your account center. Your plan stays active until the end of the period you paid for, and the exact date is shown before you confirm." },
   { q: "What happens to my data if I cancel?", a: "Nothing is deleted. You can still sign in to view and export your jobs, price book and proposals. Creating new work needs an active plan." },
-  { q: "Is AI included, and are there limits?", a: "AI renders of the homeowner's yard and AI assistance are still being validated. Image allowances will only be listed here once rendering works reliably and its costs are confirmed. Until then, nothing on this page depends on AI." },
+  { q: "Is AI included, and are there limits?", a: "Drafting three options from a yard photo, and the concept pictures that go with them, come with Pro, Team and the free trial, within daily and monthly usage limits. Starter does not include drafting from a photo. Your account shows how much you have left and when it resets. You review every price and picture before a client sees it." },
 ];
+
+/** A job waiting for a plan sends people here with ?next=/jobs/…; checkout returns there. */
+const jobNext = () => {
+  const n = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("next");
+  return n && n.startsWith("/jobs/") ? n : undefined;
+};
 
 export function PricingPage() {
   const [cadence, setCadence] = useState<Cadence>("monthly");
@@ -62,7 +68,7 @@ export function PricingPage() {
     setBusy(founding ? "founding" : plan);
     setBuyErr(null);
     try {
-      const r = await fetch("/api/billing/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan, cadence: c, founding }) });
+      const r = await fetch("/api/billing/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan, cadence: c, founding, next: jobNext() }) });
       const j = (await r.json()) as { url?: string; message?: string };
       if (!r.ok || !j.url) throw new Error(j.message ?? "Checkout could not start.");
       window.location.href = j.url;

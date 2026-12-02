@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     if (!s?.company) throw new ProviderError("Sign in first.", 401, "signed_out");
     if (!canManageBilling(s)) throw new ProviderError("Only the owner or a billing admin can buy a plan.", 403, "forbidden");
 
-    const body = (await req.json().catch(() => ({}))) as { plan?: string; cadence?: string; founding?: boolean };
+    const body = (await req.json().catch(() => ({}))) as { plan?: string; cadence?: string; founding?: boolean; next?: string };
     const plan = body.plan as PlanKey;
     const cadence = body.cadence as Cadence;
     if (!PLANS[plan] || (cadence !== "monthly" && cadence !== "annual")) throw new ProviderError("Pick a plan.", 400, "bad_request");
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     }
     const origin = new URL(req.url).origin;
     const attempt = String(Math.floor(Date.now() / (FOUNDING.holdMinutes * 60_000)));
-    const session_ = await createCheckout({ companyId: company.id, customerId, plan, cadence, founding, origin, attempt });
+    const session_ = await createCheckout({ companyId: company.id, customerId, plan, cadence, founding, origin, attempt, next: typeof body.next === "string" ? body.next : null });
     await recordEvent("checkout_start", company.id, founding ? "founding" : plan, cadence).catch(() => undefined);
     return Response.json({ url: session_.url });
   } catch (e) {

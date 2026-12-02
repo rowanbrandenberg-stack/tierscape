@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { StartJob } from "@/components/home/StartJob";
 import { JobList } from "@/components/home/JobList";
-import { ExampleCard } from "@/components/home/ExampleCard";
+import { HeroFlow } from "@/components/home/HeroFlow";
 import s from "./home.module.css";
 
 export default function Home() {
@@ -8,20 +9,17 @@ export default function Home() {
     <main className="page">
       <div className={s.top}>
         <section className={s.hero}>
-          <p className="label">Landscape proposals that close</p>
-          <h1 className="display">
-            Turn a yard photo into three priced options and a signed deposit.
-          </h1>
-          <p className="lede">
-            Snap the yard and note what the client asked for. Tierscape drafts
-            affordable, standard and premium scopes from your own rates, with
-            concept pictures. You check the numbers, send one link, and the
-            client picks, signs and pays the deposit. No photo? Start from the
-            address and measure on the aerial.
+          <p className="label">For landscaping contractors</p>
+          <h1 className={s.headline}>Show clients three ways to build their project—and a reason to upgrade.</h1>
+          <p className={s.lede}>
+            Add a photo of the yard and what the client asked for. TierScape drafts a Standard option that is exactly the request, a Simple one that costs less without cutting the prep, and a Premium one with every upgrade priced, from your own rates. You check it, send one link, and the client picks, signs and pays the deposit.
           </p>
           <StartJob />
+          <p className="small muted">
+            Try it before you sign up: pick a photo and write the request first. You only sign in when TierScape drafts the options. <Link href="/pricing">See plans and the free trial</Link>
+          </p>
         </section>
-        <ExampleCard />
+        <HeroFlow />
       </div>
       <JobList />
     </main>

@@ -15,6 +15,7 @@ import { breakdown, explainTotal, packageOf, priceAlternative, type Alternative,
 import { priceUpgrades, usdCents } from "@/lib/proposal";
 import { money } from "@/lib/pricing";
 import type { TierKey } from "@/lib/types";
+import { PlanOffer } from "./PlanOffer";
 import s from "./OptionsView.module.css";
 
 type Pending = NonNullable<PhotoConcept["pending"]>[number];
@@ -196,7 +197,7 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
           <textarea id="c-req" className="input" rows={2} maxLength={600} value={c.request} onFocus={() => ed.checkpoint()} onChange={(e) => live((cc) => void (cc.request = e.target.value))} />
           <label className="label" htmlFor="c-notes">What you know about this job</label>
           <textarea id="c-notes" className="input" rows={3} maxLength={3000} value={c.notes} placeholder="Existing base, soil, access, budget, your own past price for this kind of work" onFocus={() => ed.checkpoint()} onChange={(e) => live((cc) => void (cc.notes = e.target.value))} />
-          <SetupState status={status} error={statusErr} jobId={job.id} />
+          <SetupState status={status} error={statusErr} jobId={job.id} onActivated={() => proposalApi.aiStatus().then(setStatus).catch(() => undefined)} />
           <div className="row">
             <button className="btn solid" disabled={!ready || drafting || !c.request.trim()} onClick={() => run("draft", null)}>
               {drafting ? "Drafting three options" : opts.length ? "Draft all three again" : "Draft three options"}
@@ -309,23 +310,32 @@ export function OptionsView({ onNext }: { onNext: () => void }) {
   );
 }
 
-function SetupState({ status, error, jobId }: { status: AiStatus | null; error: string | null; jobId: string }) {
+function SetupState({ status, error, jobId, onActivated }: { status: AiStatus | null; error: string | null; jobId: string; onActivated: () => void }) {
   if (error) return <p className="warn">{error}</p>;
   if (!status) return <p className="small muted">Checking what is set up…</p>;
+  // Eligible accounts never see this.
   if (status.ready) return null;
   const signIn = status.blockers.some((b) => b.code === "signed_out");
+  const plan = status.blockers.find((b) => b.code === "plan" || b.code === "plan_feature")?.code as "plan" | "plan_feature" | undefined;
+  const other = status.blockers.filter((b) => b.code !== "signed_out" && b.code !== "plan" && b.code !== "plan_feature");
+  if (signIn)
+    return (
+      <div className={s.setup} role="note">
+        <strong>Sign in to draft the three options</strong>
+        <span className="small">Your photo and notes stay on this job. Open the sign in email on this same phone and browser, or type the code from it, and the draft starts when you are back.</span>
+        <Link className="btn sm solid" href={signInToResume(jobId)} onClick={() => setResume(jobId)}>Sign in to draft</Link>
+      </div>
+    );
   return (
-    <div className={s.setup} role="note">
-      <strong>Drafting is not available yet</strong>
-      <ul>{status.blockers.map((b) => <li key={b.code}>{b.message}</li>)}</ul>
-      {signIn && (
-        <>
-          <Link className="btn sm solid" href={signInToResume(jobId)} onClick={() => setResume(jobId)}>Sign in to draft</Link>
-          <span className="small muted">Your photo and notes stay on this job. Open the sign in email on this same phone and browser, and the draft starts when you are back.</span>
-        </>
+    <>
+      {other.length > 0 && (
+        <div className={s.setup} role="note">
+          <strong>Drafting is not available yet</strong>
+          <ul>{other.map((b) => <li key={b.code}>{b.message}</li>)}</ul>
+        </div>
       )}
-      {status.blockers.some((b) => b.code === "plan" || b.code === "plan_feature") && <Link className="btn sm quiet" href={`/pricing?next=${encodeURIComponent(`/jobs/${jobId}`)}`} onClick={() => setResume(jobId)}>See plans</Link>}
-    </div>
+      {plan && <PlanOffer jobId={jobId} reason={plan} onActivated={onActivated} />}
+    </>
   );
 }
 

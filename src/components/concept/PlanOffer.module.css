@@ -1,0 +1,76 @@
+.offer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  max-width: 720px;
+}
+
+.offer p {
+  margin: 0;
+}
+
+.main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 18px 20px;
+  border-radius: 10px;
+  background: var(--night);
+  color: var(--night-ink);
+}
+
+.main > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.main :global(.small) {
+  color: rgba(244, 243, 239, 0.78);
+}
+
+.main :global(.btn.solid) {
+  background: var(--night-ink);
+  color: var(--ink);
+  border-color: var(--night-ink);
+}
+
+.name {
+  font: 600 20px/1 var(--sans);
+}
+
+.price {
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.price :global(.num) {
+  font-size: 26px;
+  margin-right: 4px;
+}
+
+.trial {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+
+.trial > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 260px;
+}
