@@ -1,4 +1,4 @@
-import { access, foundingAvailability, imagesUsed } from "@/lib/billing/core";
+import { access, aiTextUsage, foundingAvailability, imagesUsed } from "@/lib/billing/core";
 import { FOUNDING, PLANS } from "@/lib/billing/plans";
 import { accountsReady, canManageBilling, session } from "@/server/accounts";
 import { dbStore } from "@/server/billingStore";
@@ -18,6 +18,7 @@ export async function GET() {
   const sub = await store!.subscription(s.company.id);
   const a = access(company, sub, now);
   const used = a.images.allowance ? await imagesUsed(store!, s.company.id, a.images.window) : 0;
+  const ai = await aiTextUsage(store!, s.company.id, a, now);
   const places = await store!.foundingPlaces();
   const myPlace = places.find((p) => p.companyId === s.company!.id);
   let nextCharge: { at: number; amount: number } | null = null;
@@ -39,6 +40,6 @@ export async function GET() {
       : null,
     nextCharge,
     foundingUsed: myPlace?.state === "confirmed",
-    usage: { images: { used, allowance: a.images.allowance, resetsAt: a.images.resetsAt } },
+    usage: { images: { used, allowance: a.images.allowance, resetsAt: a.images.resetsAt }, ai },
   });
 }

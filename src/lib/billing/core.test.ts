@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { access, confirmImages, describeChange, foundingAvailability, handleStripeEvent, holdFoundingPlace, imagesUsed, refundImages, releaseFoundingHold, reserveImages, startTrial, usageWindow, type Subscription } from "./core";
+import { access, aiTextUsage, confirmAiCall, confirmImages, refundAiCall, reserveAiCall, describeChange, foundingAvailability, handleStripeEvent, holdFoundingPlace, imagesUsed, refundImages, releaseFoundingHold, reserveImages, startTrial, usageWindow, type Subscription } from "./core";
 import { memoryStore } from "./memoryStore";
 
 const DAY = 86_400_000;
@@ -114,6 +114,20 @@ describe("image allowance", () => {
     expect((await reserveImages(store, "a", a, "k1", 1)).ok).toBe(true);
     expect(await imagesUsed(store, "a", a.images.window)).toBe(2);
     expect((await reserveImages(store, "a", a, "k9", 3)).ok).toBe(false);
+  });
+  it("reports today's AI assists, counting held calls but not refunded ones, with the reset at UTC midnight", async () => {
+    const store = memoryStore();
+    co(store, "a");
+    await startTrial(store, "a", T0);
+    const a = access((await store.company("a"))!, null, T0);
+    await reserveAiCall(store, "a", a, "x1", T0);
+    await confirmAiCall(store, "x1");
+    await reserveAiCall(store, "a", a, "x2", T0);
+    await refundAiCall(store, "x2");
+    await reserveAiCall(store, "a", a, "x3", T0);
+    expect(await aiTextUsage(store, "a", a, T0)).toEqual({ used: 2, limit: 10, resetsAt: Date.UTC(2026, 10, 20) });
+    const none = access((await store.company("a"))!, null, T0 + 20 * DAY);
+    expect((await aiTextUsage(store, "a", none, T0 + 20 * DAY)).limit).toBe(0);
   });
   it("gives annual plans a fresh allowance each month", () => {
     const start = Date.UTC(2026, 0, 31);

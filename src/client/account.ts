@@ -16,7 +16,7 @@ export interface Me {
   subscription?: { plan: PlanKey; cadence: Cadence; status: string; periodEnd: number; cancelAtPeriodEnd: boolean; founding: { paidPeriods: number; left: number } | null } | null;
   nextCharge?: { at: number; amount: number } | null;
   foundingUsed?: boolean;
-  usage?: { images: { used: number; allowance: number; resetsAt: number | null } };
+  usage?: { images: { used: number; allowance: number; resetsAt: number | null }; ai?: { used: number; limit: number; resetsAt: number } };
 }
 
 /**

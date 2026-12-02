@@ -3,10 +3,11 @@ import Link from "next/link";
 import { useAccount } from "@/client/account";
 import { useJobs } from "@/client/jobsStore";
 import { browserDb } from "@/client/supabase";
+import { AccountSummary } from "./AccountSummary";
 import { BillingPanel } from "./BillingPanel";
 import { useSettings } from "@/client/settingsStore";
 import { useMounted } from "@/client/useMounted";
-import { FOUNDING, IMAGES_ADVERTISED, PLANS, TRIAL, usd } from "@/lib/billing/plans";
+import { FOUNDING, PLANS, TRIAL, usd } from "@/lib/billing/plans";
 import s from "./Account.module.css";
 
 const ROLES = [
@@ -71,15 +72,10 @@ export function AccountCenter() {
             <button className="link" onClick={async () => { await browserDb()?.auth.signOut(); await useAccount.getState().refresh(); }}>Sign out</button>
           </p>
         )}
-        {me && !me.accounts && <p className={s.banner} role="status">Accounts are not connected yet. Your work is saved in this browser, and nothing is being charged.</p>}
-        {me?.accounts && !me.signedIn && (
-          <p className={s.banner} role="status">
-            You are not signed in, so your work is saved in this browser only. <Link className="link" href="/signin?next=/account">Sign in</Link> to keep it in your account and use it on other devices.
-          </p>
-        )}
-        {me?.signedIn && !me.company && <p className={s.banner} role="status">Setting up your company…</p>}
         {syncNote && <p className={s.banner} role="status">{syncNote}</p>}
       </header>
+
+      <AccountSummary />
 
       <section className={s.section} aria-labelledby="sub-h">
         <div className={s.aside}>
@@ -131,14 +127,7 @@ export function AccountCenter() {
           <dl className={s.facts}>
             <div><dt>Jobs</dt><dd className="num">{mounted ? list.length : "…"} saved</dd></div>
             <div><dt>Estimator accounts</dt><dd>Starter includes {PLANS.starter.estimators}, Pro {PLANS.pro.estimators}, Team {PLANS.team.estimators}. Crew do not count.</dd></div>
-            <div>
-              <dt>AI images</dt>
-              <dd>
-                {IMAGES_ADVERTISED && me?.usage && me.usage.images.allowance > 0
-                  ? `${me.usage.images.used} of ${me.usage.images.allowance} used${me.usage.images.resetsAt ? `, resets ${new Date(me.usage.images.resetsAt).toLocaleDateString("en-US", { month: "long", day: "numeric" })}` : ""}`
-                  : "Not offered yet. Allowances appear here with their reset dates once rendering is validated."}
-              </dd>
-            </div>
+            <div><dt>AI and concept pictures</dt><dd>{me?.usage?.ai?.limit || me?.usage?.images.allowance ? "What is left, and when it resets, is shown at the top of this page." : "Included with Pro, Team and the trial."}</dd></div>
           </dl>
         </div>
       </section>

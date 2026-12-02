@@ -313,6 +313,13 @@ export async function reserveAiCall(store: Store, companyId: string, a: Access, 
   const ok = await store.reserveUsage({ key, companyId, window: aiWindow(now), units: 1, state: "pending" }, limit);
   return ok ? { ok: true } : { ok: false, reason: `Your company has used today's ${limit} AI assists. More open tomorrow (midnight UTC).`, status: 429 };
 }
+/** Today's AI assists for the account center: what counts against the cap, the cap, and when it resets (next UTC midnight). */
+export async function aiTextUsage(store: Store, companyId: string, a: Access, now: number): Promise<{ used: number; limit: number; resetsAt: number }> {
+  const limit = aiTextLimit(a);
+  const used = limit > 0 ? await imagesUsed(store, companyId, aiWindow(now)) : 0;
+  const d = new Date(now);
+  return { used, limit, resetsAt: Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) };
+}
 export const confirmAiCall = (store: Store, key: string) => store.setUsageState(key, "used");
 export const refundAiCall = (store: Store, key: string) => store.setUsageState(key, "refunded");
 
