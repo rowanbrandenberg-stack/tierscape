@@ -44,16 +44,19 @@
 }
 
 .frame {
+  position: relative;
   border-radius: 6px;
   overflow: hidden;
   aspect-ratio: 8 / 5;
   background: var(--well);
 }
 
-.frame svg {
-  display: block;
-  width: 100%;
-  height: 100%;
+.frame img {
+  object-fit: cover;
+}
+
+.note {
+  margin: 0;
 }
 
 .photo .frame {
